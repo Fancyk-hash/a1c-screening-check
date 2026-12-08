@@ -1,6 +1,6 @@
 """Blood Sugar Screening Check: should you ask for an A1C test?
 
-DA 591 Group 4, The Catholic University of America. Model trained on NHANES 2011-2018 (CDC) to predict abnormal A1C (5.7% or higher)
+DA 591 Group 4 (Fancy Kiruok, Izuchukwu Mac-Anthony and Edwin Mutwo), The Catholic University of America. Model trained on NHANES 2011-2018 (CDC) to predict abnormal A1C (5.7% or higher)
 in adults without diagnosed diabetes, from survey questions only.
 """
 import json
@@ -63,9 +63,10 @@ with st.form("q"):
     age = c1.number_input("Age (years)", 18, 100, 45)
     sex = c2.radio("Sex", ["Female", "Male"], horizontal=True)
     race = st.selectbox("Race or ethnicity", ["Non-Hispanic White", "Non-Hispanic Black", "Non-Hispanic Asian",
-                                               "Mexican American", "Other Hispanic", "Other or multiracial", "Prefer not to say"],
+                                               "Mexican American", "Other Hispanic", "Other (incl. American Indian, Alaska Native, Pacific Islander) or multiracial", "Prefer not to say"],
                         help="Risk of high blood sugar differs between groups at the same weight and age. Without this, the tool "
-                             "underestimates risk for some groups (for example Black and Asian adults).")
+                             "underestimates risk for some groups (for example Black and Asian adults). "
+                             "Categories follow CDC NHANES; people of African or Caribbean descent are counted as Black.")
     st.subheader("Body size")
     unit = st.radio("Units", ["Feet / pounds", "Centimeters / kilograms"], horizontal=True)
     c1, c2 = st.columns(2)
@@ -102,7 +103,8 @@ if go:
     # income-to-poverty ratio, 2026 HHS guideline (48 states and DC): $15,960 + $5,680 per extra person; NHANES caps at 5
     ratio = np.nan if income == 0 else min(income / (15960 + 5680 * (hh - 1)), 5.0)
     rmap = {"Mexican American": "MexicanAm", "Other Hispanic": "OtherHisp", "Non-Hispanic Black": "Black",
-            "Non-Hispanic Asian": "Asian", "Other or multiracial": "OtherRace"}
+            "Non-Hispanic Asian": "Asian",
+            "Other (incl. American Indian, Alaska Native, Pacific Islander) or multiracial": "OtherRace"}
     vals = {"Age": age, "Male": float(sex == "Male"), "BMI": bmi, "HighBP_told": float(hbp), "HighChol_told": float(hch),
             "Smoker": float(smoker), "Stroke": float(stroke), "HeartDisease": float(heart), "Active": float(active),
             "GenHealth": ["Excellent", "Very good", "Good", "Fair", "Poor"].index(gen) + 1, "Insured": float(insured),
@@ -136,14 +138,18 @@ if go:
                f"({'high risk' if score >= 5 else 'lower risk'}; 5 or more is high risk).")
 
     st.subheader("What drives your estimate")
-    df = pd.DataFrame({"factor": [LABELS[f] for f in model["features"]], "effect": contrib})
-    df = df[df.effect.abs() > 0.03].sort_values("effect")
+    names = ["Race/ethnicity" if f.startswith("Race_") else LABELS[f] for f in model["features"]]
+    df = pd.DataFrame({"factor": names, "effect": contrib}).groupby("factor", as_index=False).effect.sum()
+    if race == "Prefer not to say":
+        df = df[df.factor != "Race/ethnicity"]
+    df = df[df.effect.abs() > 0.03].sort_values("effect", ascending=False)
     df["direction"] = np.where(df.effect > 0, "Raises your risk", "Lowers your risk")
+    lim = max(0.5, float(df.effect.abs().max()) * 1.1) if len(df) else 1
     ch = alt.Chart(df).mark_bar().encode(
-        x=alt.X("effect:Q", title="Effect on your estimate (compared with an average adult)"),
-        y=alt.Y("factor:N", sort=list(df.factor), title=None),
+        x=alt.X("effect:Q", title="Effect on your estimate (compared with an average adult)", scale=alt.Scale(domain=[-lim, lim])),
+        y=alt.Y("factor:N", sort=list(df.factor), title=None, axis=alt.Axis(labelLimit=260, labelOverlap=False, labelFontSize=13)),
         color=alt.Color("direction:N", scale=alt.Scale(domain=["Raises your risk", "Lowers your risk"], range=[CRIMSON, GREY]), legend=alt.Legend(title=None, orient="bottom")),
-        tooltip=["factor", "direction"]).properties(height=28 * max(len(df), 3))
+        tooltip=["factor", "direction"]).properties(height=34 * max(len(df), 3))
     st.altair_chart(ch, width="stretch")
     st.caption("Age, body mass index and blood pressure usually matter most. Things you can change, like weight and activity, lower risk over time.")
 
@@ -162,4 +168,5 @@ with st.expander("How this tool was built and tested"):
   somewhat differently across groups. Not for pregnant people or people already diagnosed with diabetes.
 """)
 
-st.caption("DA 591 Group 4 · The Catholic University of America · Model trained on CDC NHANES data · Not medical advice.")
+st.caption("DA 591 Group 4: Fancy Kiruok, Izuchukwu Mac-Anthony, Edwin Mutwo · The Catholic University of America · "
+           "Model trained on CDC NHANES data · Not medical advice.")

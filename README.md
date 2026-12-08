@@ -3,7 +3,7 @@
 A web app that estimates an adult's chance of having prediabetes or undiagnosed diabetes (A1C of 5.7% or higher)
 from survey questions only, and recommends whether to ask for an A1C blood test.
 
-DA 591 Group 4, The Catholic University of America.
+DA 591 Group 4, The Catholic University of America: Fancy Kiruok, Izuchukwu Mac-Anthony and Edwin Mutwo.
 
 ## How the model works
 - Trained on CDC NHANES 2011-2018: adults 18+ without diagnosed diabetes, with an A1C blood test.
